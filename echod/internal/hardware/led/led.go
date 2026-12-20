@@ -172,11 +172,13 @@ func newClassRing(prefix string) (*Ring, bool) {
 			}
 		}
 	}
-	// The ring is the twelve modules, none missing. The one other shape taken is the Echo Pop's bar: an
-	// LP5018 (it drives six RGB modules) with five or six of them listed, of which the first five are
-	// the bar's. Any other count of an LP5018, and any count of another chip, is an incomplete ring.
+	// The ring is the twelve modules, none missing. The other shapes taken are the Echo Pop's five-LED
+	// bar: some kernels expose the chip in each class-device name (lp5018:ledmod_N); this Pop's kernel
+	// exposes plain ledmod_N names under its 1-0020 device instead. In both cases exactly five modules
+	// means the bar. Six LP5018 modules are also accepted, with the sixth left alone.
 	count := Segments
-	if strings.Contains(filepath.Base(prefix), barChip) && !present(prefix+"6/"+attr) && present(prefix+"4/"+attr) {
+	plainFiveModuleBar := filepath.Base(prefix) == "ledmod_" && present(prefix+"4/"+attr) && !present(prefix+"5/"+attr)
+	if (strings.Contains(filepath.Base(prefix), barChip) && !present(prefix+"6/"+attr) && present(prefix+"4/"+attr)) || plainFiveModuleBar {
 		count = barModules
 	}
 	for n := range count {

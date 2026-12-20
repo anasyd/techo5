@@ -28,6 +28,40 @@ func makeBar(t *testing.T, chip string, n int) string {
 	return prefix
 }
 
+// makePlainPopBar matches the Pop's sysfs names on the 6.18 kernel: ledmod_0..4, with the chip
+// name available only in the parent I2C device path rather than in each LED class-device name.
+func makePlainPopBar(t *testing.T) string {
+	t.Helper()
+	prefix := filepath.Join(t.TempDir(), "ledmod_")
+	for i := range 5 {
+		dir := prefix + strconv.Itoa(i)
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		for name, v := range map[string]string{"multi_intensity": "0 0 0\n", "multi_index": "red green blue\n",
+			"brightness": "0\n", "max_brightness": "255\n", "trigger": "none\n"} {
+			if err := os.WriteFile(filepath.Join(dir, name), []byte(v), 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	return prefix
+}
+
+func TestThePlainNamedPopBarIsFound(t *testing.T) {
+	prefix := makePlainPopBar(t)
+	r, ok := findClassRing(filepath.Dir(prefix))
+	if !ok || !r.Present() || len(r.classDirs) != 5 {
+		t.Fatalf("plain-named five-LED Pop bar was not taken: ok=%t", ok)
+	}
+	if err := r.SetAll(Color{R: 12, G: 34, B: 56}); err != nil {
+		t.Fatal(err)
+	}
+	if got := readAttr(t, prefix+"4/multi_intensity"); got != "12 34 56" {
+		t.Errorf("ledmod_4 color %q, want 12 34 56", got)
+	}
+}
+
 // The Echo Pop's five LP5018 modules are a bar: taken, in index order, with each LED showing the
 // brightest of the segments it covers (0-1, 2-3, 4-6, 7-8, 9-11) and an unchanged LED not written again.
 func TestTheLP5018BarTakesTwelveSegmentsOnFiveLEDs(t *testing.T) {
