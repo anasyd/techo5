@@ -43,6 +43,9 @@ func CustomManifestURL() string {
 	if !HasCustom() {
 		return ""
 	}
+	if strings.HasSuffix(customURL, "/manifest.json") {
+		return customURL
+	}
 	return strings.TrimSuffix(customURL, "/") + "/fetch/firmware/" + arch + "/manifest.json"
 }
 
@@ -61,7 +64,7 @@ func fetchCustom(ctx context.Context) (Manifest, error) {
 	url := CustomManifestURL()
 	body, err := get(ctx, url, maxManifest)
 	if err != nil {
-		if errors.Is(err, ErrNotFound) {
+		if errors.Is(err, ErrNotFound) && !strings.HasSuffix(customURL, "/manifest.json") {
 			return m, errNoCustomBuild
 		}
 		return m, fmt.Errorf("update: the custom update server: %w", err)
