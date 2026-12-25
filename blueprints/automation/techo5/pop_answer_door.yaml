@@ -1,0 +1,68 @@
+blueprint:
+  name: TECHO5 Echo Pop doorbell conversation
+  description: >-
+    Answer only from the selected Pop. Choose its two buttons and status sensor.
+    Configure Doorbell talk locally first. During a call use the local hang-up
+    word or the End doorbell talk button. Opening a camera never starts a call.
+  domain: automation
+  input:
+    answer:
+      name: Answer doorbell button
+      selector:
+        entity:
+          filter:
+            - domain: button
+              integration: esphome
+    hangup:
+      name: End doorbell talk button
+      selector:
+        entity:
+          filter:
+            - domain: button
+              integration: esphome
+    status:
+      name: Door talk status
+      selector:
+        entity:
+          filter:
+            - domain: sensor
+              integration: esphome
+mode: single
+triggers:
+  - trigger: conversation
+    id: answer
+    command:
+      - "answer [the] (door|doorbell)"
+      - "talk to [the] (visitor|doorbell)"
+  - trigger: conversation
+    id: end
+    command:
+      - "end [the] doorbell (call|talk)"
+      - "hang up [the] doorbell"
+variables:
+  answer_button: !input answer
+  end_button: !input hangup
+  phase: !input status
+actions:
+  - choose:
+      - conditions: "{{ trigger.id == 'end' }}"
+        sequence:
+          - action: button.press
+            target:
+              entity_id: !input hangup
+          - set_conversation_response: "Ending doorbell talk."
+      - conditions: >-
+          {{ not trigger.device_id | default(none) or
+             trigger.device_id != device_id(answer_button) or
+             device_id(end_button) != device_id(answer_button) or
+             device_id(phase) != device_id(answer_button) }}
+        sequence:
+          - set_conversation_response: "Ask from the configured Echo Pop."
+      - conditions: "{{ states(phase) in ['Idle', 'Failed'] and states(answer_button) != 'unavailable' }}"
+        sequence:
+          - action: button.press
+            target:
+              entity_id: !input answer
+          - set_conversation_response: "Connecting to the door."
+    default:
+      - set_conversation_response: "Doorbell talk is busy or unavailable."
