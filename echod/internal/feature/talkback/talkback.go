@@ -112,6 +112,8 @@ type Feature struct {
 	Changed hook.Hook[struct{}]
 }
 
+var popTalk func(*Feature, context.Context, string) error
+
 var shared = &Feature{poke: make(chan struct{}, 1)}
 
 // A talk has the microphones: no voice turn starts over it, and the action button ends it.
@@ -207,7 +209,7 @@ func (f *Feature) Stop() {
 }
 
 func (f *Feature) start(entity string) {
-	if !Offered(entity) || phone.Get().Busy() {
+	if (popTalk == nil && !Offered(entity)) || phone.Get().Busy() {
 		return
 	}
 	f.watch()
@@ -218,7 +220,9 @@ func (f *Feature) start(entity string) {
 	}
 	// The view is held through the asking too: a doorbell's view that was about to close must not
 	// close while the camera is still being asked.
-	home.Get().HoldCamera(entity, openWait+holdView)
+	if popTalk == nil {
+		home.Get().HoldCamera(entity, openWait+holdView)
+	}
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
 	f.mu.Lock()
@@ -243,7 +247,11 @@ func (f *Feature) start(entity string) {
 			close(done)
 			f.Changed.Emit(struct{}{})
 		}()
-		err = f.talk(ctx, gen, entity)
+		if popTalk != nil {
+			err = popTalk(f, ctx, entity)
+		} else {
+			err = f.talk(ctx, gen, entity)
+		}
 	})
 }
 
@@ -464,3 +472,6 @@ func redacted(addr string) string {
 	u.User = nil
 	return u.String()
 }
+
+// DoorActive lets the local hang-up detector stop a screenless conversation.
+func DoorActive() bool { return popTalk != nil && shared.Busy() }

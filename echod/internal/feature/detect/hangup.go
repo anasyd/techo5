@@ -167,6 +167,9 @@ func newHangup(d *Detect) *hangup {
 	// block, and a load reads a model off disk.
 	// Each follow reads the phase as it runs, not as the event had it: two events close together (a
 	// call declined as it rings in) may run out of order, and the later state must win.
+	talkback.Get().Changed.Listen(func(struct{}) {
+		go h.follow(hangupListens(phone.Get().State()))
+	})
 	phone.Get().Changed.Listen(func(phone.State) {
 		go h.follow(hangupListens(phone.Get().State()))
 	})
@@ -252,7 +255,9 @@ func (h *hangup) restore(c config.Hangup) {
 
 // hangupListens is whether the hang-up word is listened for: while a call can be ended by voice, and
 // while a call asked for by voice waits to be dialed, which the word calls off (routeCancelCall).
-func hangupListens(st phone.State) bool { return phone.Answerable(st.Phase) || st.Waiting }
+func hangupListens(st phone.State) bool {
+	return phone.Answerable(st.Phase) || st.Waiting || talkback.DoorActive()
+}
 
 // wanted is the model the slot should hold: none off a call, with None (the default) or the stop word
 // (it has a slot of its own, loaded already), or with a word that has since been chosen as a wake word;

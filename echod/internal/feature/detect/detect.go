@@ -333,6 +333,11 @@ func newDetect() *Detect {
 			voice.Get().WakeCrossed(slot, prob, cutoff, time.Now())
 			d.wakeHeard(slot)
 		}
+		// End locally without forwarding visitor speech to Assist.
+		if h.talkBack && talkback.DoorActive() && (slot == HangupSlot || (slot == StopSlot && h.stopHang && !h.ringing)) {
+			go talkback.Get().Stop()
+			return
+		}
 		switch routeFor(slot, h) {
 		case routeHangUp:
 			if slot == StopSlot {

@@ -39,8 +39,9 @@ const keepEvery = 25 * time.Second
 
 // Session is a talk-back channel open to a camera.
 type Session struct {
-	conn net.Conn
-	br   *bufio.Reader
+	incoming chan []int16
+	conn     net.Conn
+	br       *bufio.Reader
 
 	base, control string // the request URL, and the backchannel track's
 	user, pass    string
@@ -66,6 +67,10 @@ type Session struct {
 // Open starts talking to the camera at rawURL (rtsp://host[:port]/path), logging in as user. It fails
 // with what the camera said when it offers no backchannel, or one in a codec this device cannot send.
 func Open(ctx context.Context, rawURL, user, pass string) (*Session, error) {
+	return connect(ctx, rawURL, user, pass, false)
+}
+
+func connect(ctx context.Context, rawURL, user, pass string, listen bool) (*Session, error) {
 	u, err := url.Parse(rawURL)
 	if err != nil || u.Scheme != "rtsp" || u.Hostname() == "" {
 		// Not quoted back: the address can carry a login.
@@ -86,6 +91,9 @@ func Open(ctx context.Context, rawURL, user, pass string) (*Session, error) {
 		return nil, fmt.Errorf("the camera did not answer: %w", err)
 	}
 	s := &Session{conn: conn, br: bufio.NewReader(conn), base: u.String(), user: user, pass: pass, done: make(chan struct{})}
+	if listen {
+		s.incoming = make(chan []int16, 4)
+	}
 	if err := s.start(ctx); err != nil {
 		conn.Close()
 		return nil, err
@@ -115,7 +123,7 @@ func (s *Session) start(ctx context.Context) error {
 		var err error
 		hdr, sdp, err = s.request("DESCRIBE", s.base, map[string]string{"Accept": "application/sdp", "Require": require})
 		if err == nil {
-			tk, err = parseSDP(sdp)
+			tk, err = selectTrack(sdp, s.incoming != nil)
 		}
 		if err == nil {
 			break
@@ -185,10 +193,19 @@ type track struct {
 
 // parseSDP finds the audio track the camera receives (sendonly from its side) in G.711 at 8 kHz.
 func parseSDP(sdp string) (track, error) {
+	return selectTrack(sdp, false)
+}
+func selectTrack(sdp string, listen bool) (track, error) {
 	blocks := strings.Split("\n"+strings.ReplaceAll(sdp, "\r\n", "\n"), "\nm=")[1:]
 	other := ""
 	for _, b := range blocks {
-		if !strings.HasPrefix(b, "audio") || !strings.Contains(b, "a=sendonly") {
+		if !strings.HasPrefix(b, "audio ") {
+			continue
+		}
+		if listen && (strings.Contains(b, "a=recvonly") || strings.Contains(b, "a=inactive")) {
+			continue
+		}
+		if !listen && !strings.Contains(b, "a=sendonly") {
 			continue
 		}
 		var t track
@@ -224,7 +241,7 @@ func parseSDP(sdp string) (track, error) {
 		}
 		for _, want := range []string{"PCMU/8000", "PCMA/8000"} {
 			for pt, c := range codecs {
-				if strings.HasPrefix(c, want) {
+				if c == want || c == want+"/1" {
 					t.pt, t.alaw = pt, want == "PCMA/8000"
 					if t.control == "" {
 						return track{}, errors.New("the camera's talk-back track has no control address")
@@ -236,6 +253,9 @@ func parseSDP(sdp string) (track, error) {
 		for _, c := range codecs {
 			other = c
 		}
+	}
+	if listen {
+		return track{}, errors.New("visitor audio requires mono PCMA or PCMU at 8000 Hz")
 	}
 	if other != "" {
 		return track{}, fmt.Errorf("the camera's talk-back channel takes %s, which this device cannot send", other)
@@ -293,6 +313,9 @@ func port(u *url.URL) string {
 // request sends one request and reads its answer, logging in when the camera asks. Before PLAY only:
 // after it, drain reads the connection.
 func (s *Session) request(method, uri string, headers map[string]string) (map[string]string, string, error) {
+	if s.incoming != nil {
+		delete(headers, "Require")
+	}
 	for attempt := 0; ; attempt++ {
 		if err := s.send(method, uri, headers); err != nil {
 			return nil, "", err
@@ -571,7 +594,11 @@ func (s *Session) drain() {
 			return
 		}
 		if b[0] == '$' {
-			err = skipPacket(s.br)
+			if s.incoming != nil {
+				err = s.receivePacket()
+			} else {
+				err = skipPacket(s.br)
+			}
 		} else {
 			var first string
 			var hdr map[string]string

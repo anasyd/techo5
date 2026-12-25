@@ -17,7 +17,14 @@ import (
 // talkBackSection is where each camera is talked to (feature/talkback): an RTSP address per camera on
 // the list, and the login they share. A camera on the Reolink recorder above needs nothing here. The
 // password is never shown: it is written, or left alone.
+var popSection func(http.ResponseWriter, string)
+var saveDoor func(*http.Request) string
+
 func talkBackSection(w http.ResponseWriter, token string) {
+	if popSection != nil {
+		popSection(w, token)
+		return
+	}
 	if !talkback.Here {
 		return
 	}
@@ -92,6 +99,9 @@ func talkBackCameras() []config.Camera {
 }
 
 func saveTalkBack(r *http.Request) string {
+	if saveDoor != nil {
+		return saveDoor(r)
+	}
 	user := strings.TrimSpace(r.PostFormValue("user"))
 	pass := r.PostFormValue("pass")
 	if len(user) > 128 || len(pass) > 128 {

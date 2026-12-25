@@ -673,3 +673,6 @@ func label(on bool) string {
 	}
 	return dim
 }
+
+// HasMuteLine reports whether hardware mute status can be read.
+func (m *Mute) HasMuteLine() bool { return m.line != nil }
