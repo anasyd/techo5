@@ -1638,6 +1638,12 @@ func (f *Feature) setPhonePairing(on bool, gen int) {
 	}
 	if err := a.Pairing(on); err != nil {
 		slog.Warn("bluetooth phone pairing", "on", on, "err", err)
+		if on {
+			// Undo the pending window, timer and proxy hold if BlueZ refused discovery.
+			// The caller already owns modes. The off path cannot recurse.
+			f.setPhonePairing(false, -1)
+			return
+		}
 	}
 	f.releaseProxyIfIdle()
 	slog.Info("bluetooth phone pairing", "on", on)

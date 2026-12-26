@@ -826,6 +826,14 @@ HTTP.
   `duration` stays the stream's own length (here the 44 minutes left of a 1:37:00 film), as do the
   positions the renderer reports; `start` is `H:MM:SS`, and a seek the screen asks for is in the
   whole film's time (`seek:3300:8` for 0:55:00).
+- **Pair a phone with the Echo Pop.** Hold **Mute + Volume Up** together for three seconds.
+  Release when the light pulses blue, then select the Pop in your phone’s Bluetooth settings.
+  This works offline. Nearby phones can pair for two minutes. Repeat the hold to close pairing early.
+  With Wi-Fi you can also use **Sound → Bluetooth → Pair phone** on the setup page.
+  Holding Mute alone for five seconds still starts Improv Wi-Fi setup.
+  At startup the Pop gives a remembered speaker or headphones priority. Otherwise it tries
+  previously paired phones with an audio source profile. If the phone has forgotten the Pop,
+  pair again. A manual disconnect does not start a reconnect loop.
 - **A phone over Bluetooth.** On the Show, the Spot and the Dot, the **Bluetooth phone**
   switch, in Home Assistant, lets a phone play to the device as to any Bluetooth speaker. For two
   minutes the device can be found and paired with, with no scan for speakers, and a phone connects

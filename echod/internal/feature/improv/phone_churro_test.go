@@ -12,7 +12,12 @@ func TestRadioHandoff(t *testing.T) {
 	if m.yieldRadio(0) {
 		t.Fatal("took busy radio")
 	}
-	go func() { <-m.stop; m.mu.Lock(); m.open = false; m.mu.Unlock() }()
+	go func() {
+		<-m.stop
+		m.mu.Lock()
+		m.open = false
+		m.mu.Unlock()
+	}()
 	if !m.yieldRadio(time.Second) {
 		t.Fatal("failed to release radio")
 	}
