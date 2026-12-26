@@ -216,3 +216,38 @@ func TestASpentPressReportsNoMoreRepeats(t *testing.T) {
 		t.Errorf("a key not down was spent: %v", got)
 	}
 }
+
+func TestPopPhoneChord(t *testing.T) {
+	for _, first := range []Name{VolumeUp, Mute} {
+		var g gestures
+		second := Mute
+		if first == Mute {
+			second = VolumeUp
+		}
+		key(&g, first, true, 0)
+		key(&g, second, true, 300*time.Millisecond)
+		if len(g.step(at(3299*time.Millisecond))) != 0 {
+			t.Fatal("early")
+		}
+		only(t, g.step(at(3300*time.Millisecond)), Event{Name: PhoneHold, Kind: Hold})
+		if len(g.step(at(6*time.Second))) != 0 {
+			t.Fatal("repeated")
+		}
+	}
+}
+func TestPhoneChordExclusions(t *testing.T) {
+	for _, third := range []bool{false, true} {
+		var g gestures
+		key(&g, Mute, true, 0)
+		if third {
+			key(&g, VolumeUp, true, 0)
+			key(&g, VolumeDown, true, time.Second)
+			key(&g, VolumeDown, false, 2*time.Second)
+		} else {
+			key(&g, VolumeUp, true, 2*time.Second)
+		}
+		if len(g.step(at(6*time.Second))) != 0 {
+			t.Fatal("ambiguous chord")
+		}
+	}
+}

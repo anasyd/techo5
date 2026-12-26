@@ -154,6 +154,8 @@ func (m *Improv) button(e buttons.Event) {
 	}
 }
 
+var blockOffer func() bool
+
 func (m *Improv) isOpen() bool {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -235,6 +237,10 @@ func (m *Improv) session(ctx context.Context, w why) bool {
 		return false
 	}
 	m.mu.Lock()
+	if blockOffer != nil && blockOffer() {
+		m.mu.Unlock()
+		return false
+	}
 	m.open = true
 	m.mu.Unlock()
 	defer func() {

@@ -535,6 +535,9 @@ func (f *Feature) tryRemembered(ctx context.Context) {
 	}
 	addr := f.remembered()
 	if addr == "" {
+		if isChurro() {
+			f.reconnectPhones(ctx, true)
+		}
 		return
 	}
 	// Earbuds that were just switched on refuse the first attempt while they settle, so a few
@@ -1689,7 +1692,15 @@ func (f *Feature) disconnectPhones() {
 // ReconnectPhone calls the paired, trusted phones one after the other until one answers: a phone
 // that left and came back does not look for the device by itself. Nothing is called while a phone
 // is connected.
-func (f *Feature) ReconnectPhone() {
+func (f *Feature) ReconnectPhone() { f.reconnectPhones(context.Background(), false) }
+
+// Audio bonds intentionally do not get unrestricted BlueZ trust. Require a paired
+// audio source so a BLE-only Improv bond cannot trigger an outgoing connection.
+func bootPhone(d bluez.Device) bool {
+	return d.Paired && !d.HID && slices.ContainsFunc(d.UUIDs, func(u string) bool { return strings.EqualFold(u, bluez.AudioSource) })
+}
+
+func (f *Feature) reconnectPhones(parent context.Context, boot bool) {
 	f.mu.Lock()
 	a := f.adapter
 	f.mu.Unlock()
@@ -1704,10 +1715,18 @@ func (f *Feature) ReconnectPhone() {
 		}
 	}
 	for _, d := range devices {
-		if !d.Paired || !isPhone(d, speaker) {
+		if !isPhone(d, speaker) || (boot && !bootPhone(d)) {
 			continue
 		}
-		ctx, cancel := context.WithTimeout(context.Background(), connectTimeout)
+		if boot {
+			f.mu.Lock()
+			skip := f.hangingUp || f.phone || f.state.Pairing || f.phoneGen != 0
+			f.mu.Unlock()
+			if skip || parent.Err() != nil {
+				return
+			}
+		}
+		ctx, cancel := context.WithTimeout(parent, connectTimeout)
 		err := a.Connect(ctx, d.Address)
 		cancel()
 		if err == nil {
@@ -1717,7 +1736,9 @@ func (f *Feature) ReconnectPhone() {
 		}
 		slog.Info("bluetooth phone did not answer", "device", displayName(d), "err", err)
 	}
-	f.note("No phone answered")
+	if !boot {
+		f.note("No phone answered")
+	}
 	f.wake()
 }
 

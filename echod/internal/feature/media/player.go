@@ -596,6 +596,11 @@ func build() *Player {
 				return
 			}
 		}
+		if e.Name == buttons.VolumeUp && buttons.Missing(buttons.Action) && buttons.Has(buttons.VolumeUp) {
+			if muted, _ := buttons.Get().Pressed(buttons.Mute); muted {
+				return
+			}
+		}
 		if e.Kind == buttons.Repeat {
 			// Both volume keys held together (to end an add-on's screen hold, or on a reset) would otherwise
 			// fight each other five times a second.

@@ -56,6 +56,13 @@ func bluetoothSection(w http.ResponseWriter, token string) {
 	sectionOpen(w, "bluetooth", tr("web_bluetooth_title"), bluetoothSummary(bt, sc, vol)...)
 	fmt.Fprint(w, `<form method="post" action="/setup/save">`)
 	hidden(w, token, "bluetooth")
+	if vol && phoneWindow != nil {
+		if phoneWindow() {
+			fmt.Fprint(w, `<p>Pairing is open. Select this speaker in your phone’s Bluetooth settings.</p><button type="submit" name="btphone" value="stop">Stop pairing</button>`)
+		} else {
+			fmt.Fprint(w, `<p><button type="submit" name="btphone" value="start">Pair phone</button></p><p class="note">Nearby phones can pair for two minutes. You can also hold Mute and Volume Up together for three seconds.</p>`)
+		}
+	}
 	if vol {
 		fmt.Fprintf(w, `
 	 <p><label><input type="checkbox" name="setsvolume" value="yes" style="width:auto"%s> %s</label></p>
@@ -141,6 +148,14 @@ func bluetoothSummary(bt secureConnSetting, sc, vol bool) []string {
 	return out
 }
 
+var phoneWindow func() bool
+var phoneRequest func(bool) bool
+
+// RegisterPhonePairing connects the Pop's physical and web controls to the same radio handoff.
+func RegisterPhonePairing(active func() bool, request func(bool) bool) {
+	phoneWindow, phoneRequest = active, request
+}
+
 func saveBluetooth(r *http.Request) string {
 	bt := secureConns()
 	sc, vol := bt.SecureConnectionsHere(), bt.AudioHere()
@@ -148,6 +163,15 @@ func saveBluetooth(r *http.Request) string {
 	inputs := hasIn && inCtl.InputsHere()
 	if !sc && !vol && !inputs {
 		return tr("web_bluetooth_no_such_setting")
+	}
+	if action := r.PostFormValue("btphone"); action != "" {
+		if !vol || phoneRequest == nil || (action != "start" && action != "stop") {
+			return tr("web_bluetooth_no_such_setting")
+		}
+		if !phoneRequest(action == "start") {
+			return "Bluetooth is busy. Wait a few seconds and try again."
+		}
+		return ""
 	}
 	if inputs {
 		if pair := strings.TrimSpace(r.PostFormValue("btpair")); pair != "" {

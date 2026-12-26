@@ -13,9 +13,7 @@ import (
 //
 //   - the setup page: volume up and volume down held together for 3 seconds (SetupHold), which feature/setup
 //     takes as the action button's hold while the page is closed and its tap once it is open;
-//   - Bluetooth pairing: no button (owner, 2026-12-18), as on the stock Pop, which pairs from the app and by
-//     voice: a volume key held only changes the volume, as everyone expects of it. Pairing is in Home
-//     Assistant and by voice;
+//   - phone audio pairing: mute and volume up held together for three seconds;
 //   - the reset for someone else: mute and volume down held together for 10 seconds (ResetKey, which
 //     feature/firstrun times itself);
 //   - Wi-Fi setup over BLE: the mute button's long hold, as everywhere (feature/improv).
@@ -24,8 +22,9 @@ import (
 // the setup hold is made here from the keys' edges (Controller.Edges), so a key pressed and let go
 // between two looks is still seen, and from a look every gestureLook at how long they have been held.
 const (
-	setupHoldFor = 3 * time.Second
-	gestureLook  = 100 * time.Millisecond
+	PhoneHold    Name = "phone_hold"
+	setupHoldFor      = 3 * time.Second
+	gestureLook       = 100 * time.Millisecond
 )
 
 func init() {
@@ -53,6 +52,10 @@ func runGestures(ctx context.Context, c *Controller) error {
 			return nil
 		case now := <-t.C:
 			for _, e := range g.step(now) {
+				if e.Name == PhoneHold {
+					c.Spend(Mute)
+					c.Spend(VolumeUp)
+				}
 				if e.Name == SetupHold {
 					// The rest of this chord is the gesture's: no trailing ramp as the two keys are let go.
 					c.Spend(VolumeUp)
@@ -70,9 +73,10 @@ func runGestures(ctx context.Context, c *Controller) error {
 type gestures struct {
 	mu sync.Mutex
 
-	up, down, mute bool
-	upAt, downAt   time.Time
-	seen           map[Name]bool
+	up, down, mute       bool
+	upAt, downAt, muteAt time.Time
+	phoneBlocked         bool
+	seen                 map[Name]bool
 
 	// muted is whether mute was down at any moment of this press of volume up.
 	muted bool
@@ -110,15 +114,20 @@ func (g *gestures) apply(e Edge) {
 	case VolumeUp:
 		g.up = e.Down
 		if e.Down {
+			g.phoneBlocked = g.down
 			g.upAt, g.muted, g.reported = e.At, g.mute, false
 		}
 	case VolumeDown:
 		g.down = e.Down
 		if e.Down {
+			g.phoneBlocked = true
 			g.downAt = e.At
 		}
 	case Mute:
 		g.mute = e.Down
+		if e.Down {
+			g.muteAt = e.At
+		}
 		if e.Down && g.up {
 			g.muted = true
 		}
@@ -129,6 +138,12 @@ func (g *gestures) apply(e Edge) {
 func (g *gestures) step(now time.Time) []Event {
 	g.mu.Lock()
 	defer g.mu.Unlock()
+	// Require a deliberate chord. A mute press already approaching Improv cannot start pairing.
+	if g.up && g.mute && !g.reported && !g.phoneBlocked && g.upAt.Sub(g.muteAt).Abs() <= time.Second &&
+		now.Sub(g.upAt) >= setupHoldFor && now.Sub(g.muteAt) >= setupHoldFor {
+		g.reported = true
+		return []Event{{Name: PhoneHold, Kind: Hold}}
+	}
 	if !g.up || g.reported || g.muted {
 		return nil
 	}
