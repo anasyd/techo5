@@ -831,9 +831,6 @@ HTTP.
   This works offline. Nearby phones can pair for two minutes. Repeat the hold to close pairing early.
   With Wi-Fi you can also use **Sound → Bluetooth → Pair phone** on the setup page.
   Holding Mute alone for five seconds still starts Improv Wi-Fi setup.
-  At startup the Pop gives a remembered speaker or headphones priority. Otherwise it tries
-  previously paired phones with an audio source profile. If the phone has forgotten the Pop,
-  pair again. A manual disconnect does not start a reconnect loop.
 - **A phone over Bluetooth.** On the Show, the Spot and the Dot, the **Bluetooth phone**
   switch, in Home Assistant, lets a phone play to the device as to any Bluetooth speaker. For two
   minutes the device can be found and paired with, with no scan for speakers, and a phone connects
