@@ -193,7 +193,8 @@ func pumpDoor(ctx context.Context, frames <-chan []int16, heard, claimDone, list
 func (f *Feature) AnswerDoor() {
 	f.op.Lock()
 	defer f.op.Unlock()
-	if f.Busy() {
+	// Reject unavailable requests before start can cancel an active Assist turn.
+	if f.Busy() || !ready() || config.Get().TalkBack.Cameras[Door] == "" {
 		return
 	}
 	f.start(Door)
