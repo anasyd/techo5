@@ -14,10 +14,10 @@ const ramRootfsReserve int64 = 64 << 20 // keep RAM available for echod and the 
 
 var ramRootfsDir = "/run"
 
-// ramRootfsLayoutOK positively identifies the separate-volume Brownie layout.
+// ramRootfsLayoutOK positively identifies the separate-volume Brownie and Churro layouts.
 // Do not use !oneVolume alone: it also means that a device number was unknown.
 func ramRootfsLayoutOK() bool {
-	if !inPlaceBoard || inPlaceSuffix != "-brownie" {
+	if !inPlaceBoard || (inPlaceSuffix != "-brownie" && inPlaceSuffix != "-churro") {
 		return false
 	}
 	root := storeRoot()
@@ -29,6 +29,12 @@ func ramRootfsLayoutOK() bool {
 	}
 	for _, name := range []string{"inplace.pending", "slot-volumes-618", "migrating-618"} {
 		if !absent(filepath.Join(root, name)) {
+			return false
+		}
+	}
+	if inPlaceSuffix == "-churro" {
+		volume, err := os.ReadFile(filepath.Join(root, "slot-volumes"))
+		if err != nil || strings.TrimSpace(string(volume)) != "system_b" {
 			return false
 		}
 	}
@@ -59,7 +65,7 @@ func ramRootfsLayoutOK() bool {
 			return false
 		}
 	}
-	// The TECHO5-only conversion mounts system_a over the store's slot b;
+	// The TECHO5-only conversion mounts a separate volume over the store's slot b;
 	// slot a stays in userdata. Require the actual mount, not just its marker.
 	rdev, rok := deviceOf(root)
 	adev, aok := deviceOf(a)

@@ -201,3 +201,41 @@ func assertRAMRootfsClean(t *testing.T, dir string) {
 		t.Errorf("RAM staging was not removed: %v (%v)", names, err)
 	}
 }
+
+func TestChurroRAMRootfs(t *testing.T) {
+	for _, booted := range []string{"a", "b"} {
+		t.Run(booted, func(t *testing.T) {
+			rig, dir := ramRootfsRig(t, booted, 2000, false)
+			set(t, &inPlaceSuffix, "-churro")
+			write := func(name, value string) {
+				t.Helper()
+				if err := os.WriteFile(filepath.Join(rig.root, name), []byte(value+"\n"), 0644); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if booted == "b" {
+				write("slots/a.state", "bad")
+			}
+			for _, marker := range []string{"", "system_a", "userdata"} {
+				write("slot-volumes", marker)
+				if ramRootfsLayoutOK() {
+					t.Fatalf("accepted volume %q", marker)
+				}
+			}
+			write("slot-volumes", "system_b")
+			t.Run("unmounted", func(t *testing.T) {
+				set(t, &mountedAt, func(string) bool { return false })
+				if ramRootfsLayoutOK() {
+					t.Fatal("accepted unmounted slot")
+				}
+			})
+			if err := installRootfs(t.Context(), rig.m, nil, nil); err != nil {
+				t.Fatal(err)
+			}
+			if got := rig.calls(); !strings.HasPrefix(got, "install "+dir+"/techo5-rootfs-") || strings.Contains(got, "\n") {
+				t.Fatalf("unexpected operations %q", got)
+			}
+			assertRAMRootfsClean(t, dir)
+		})
+	}
+}
